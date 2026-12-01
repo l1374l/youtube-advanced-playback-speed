@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         YouTube 高级倍速
 // @namespace    local.youtube.playback-speed
-// @version      2.0.1
-// @homepageURL  https://github.com/liuye1374/youtube-advanced-playback-speed
-// @updateURL    https://raw.githubusercontent.com/liuye1374/youtube-advanced-playback-speed/main/youtube-advanced-playback-speed.user.js
-// @downloadURL  https://raw.githubusercontent.com/liuye1374/youtube-advanced-playback-speed/main/youtube-advanced-playback-speed.user.js
+// @version      2.0.2
+// @homepageURL  https://github.com/l1374l/youtube-advanced-playback-speed
+// @updateURL    https://raw.githubusercontent.com/l1374l/youtube-advanced-playback-speed/main/youtube-advanced-playback-speed.user.js
+// @downloadURL  https://raw.githubusercontent.com/l1374l/youtube-advanced-playback-speed/main/youtube-advanced-playback-speed.user.js
 // @description  自定义 YouTube 原生倍速菜单和滑条，记住播放速度，并自动选择或翻译为简体中文字幕。
 // @contributor  qwertyuiop6（字幕脚本原作）
 // @match        https://www.youtube.com/*
