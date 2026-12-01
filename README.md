@@ -1,6 +1,6 @@
 # YouTube 高级倍速
 
-安装 Tampermonkey 扩展后，打开[脚本安装链接](https://raw.githubusercontent.com/liuye1374/youtube-advanced-playback-speed/main/youtube-advanced-playback-speed.user.js)，在提示页确认安装或更新。
+安装 Tampermonkey 扩展后，打开[脚本安装链接](https://raw.githubusercontent.com/l1374l/youtube-advanced-playback-speed/main/youtube-advanced-playback-speed.user.js)，在提示页确认安装或更新。
 
 如果安装链接无法打开，可从 [GitHub 源码](youtube-advanced-playback-speed.user.js)复制完整脚本，在 Tampermonkey 的编辑器中粘贴并保存。已有旧版时，请在原条目中覆盖代码，以沿用之前的设置。
 
