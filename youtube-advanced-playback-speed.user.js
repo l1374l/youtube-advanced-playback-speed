@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         YouTube 高级倍速
 // @namespace    local.youtube.playback-speed
-// @version      2.0.2
+// @version      2.1.0
 // @homepageURL  https://github.com/l1374l/youtube-advanced-playback-speed
 // @updateURL    https://raw.githubusercontent.com/l1374l/youtube-advanced-playback-speed/main/youtube-advanced-playback-speed.user.js
 // @downloadURL  https://raw.githubusercontent.com/l1374l/youtube-advanced-playback-speed/main/youtube-advanced-playback-speed.user.js
-// @description  自定义 YouTube 原生倍速菜单和滑条，记住播放速度，并自动选择或翻译为简体中文字幕。
+// @description  自定义 YouTube 普通视频和 Shorts 的倍速档位与滑条，记住播放速度，并自动选择或翻译为简体中文字幕。
 // @contributor  qwertyuiop6（字幕脚本原作）
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -31,8 +31,11 @@
   const chipsSelector = '.ytp-variable-speed-panel-chips';
   const radioSelector = '.ytp-menuitem[role="menuitemradio"]';
   const presetSelector = '[data-yt-speed-rate]';
-  const sliderSelector = 'input.ytp-varispeed-input-slider, input.ytp-speedslider';
-  const incrementSelector = '.ytp-variable-speed-panel-slider-container button.ytp-variable-speed-panel-increment-button';
+  const shortsPanelSelector = 'variable-speed-controller-view-model';
+  const shortsChipsSelector = '.ytwVariableSpeedControllerViewModelButtonContainer';
+  const sliderSelector = `input.ytp-varispeed-input-slider, input.ytp-speedslider, ${shortsPanelSelector} input.ytSliderShapeHostSlider`;
+  const incrementSelector = '.ytp-variable-speed-panel-slider-container button.ytp-variable-speed-panel-increment-button, ' +
+    `${shortsPanelSelector} button.ytSliderShapeHostIncrementButton`;
   const speedIconSelector = '.ytp-menuitem-icon path[d^="M12 1c1.44 0 2.87.28 4.21.83"], .ytp-menuitem-icon path[d^="M10,8v8l6-4"]';
   const speedLabels = new Set(['playback speed', 'speed', '播放速度', '影片播放速度', '播放速率', '速度']);
   const normalLabels = new Map();
@@ -45,6 +48,8 @@
   let player;
   let video;
   let videoId;
+  let isShorts = false;
+  let shortsPopups;
   let needsRestore = true;
   let wasAd = false;
   let frame = 0;
@@ -84,6 +89,37 @@
     .ytp-settings-menu [data-yt-speed-rate]:focus-visible {
       outline: 2px solid #fff;
       outline-offset: -2px;
+    }
+    yt-sheet-view-model:has(${shortsPanelSelector} ${presetSelector}) {
+      max-height: min(320px, calc(100dvh - 136px)) !important;
+      overflow-y: auto;
+    }
+    ${shortsChipsSelector}:has(> ${presetSelector}) {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
+      gap: 6px;
+    }
+    ${shortsChipsSelector}:has(> ${presetSelector}) > :not(${presetSelector}) {
+      display: none !important;
+    }
+    .yt-shorts-speed-preset {
+      box-sizing: border-box;
+      min-height: 32px;
+      padding: 4px;
+      border: 0;
+      border-radius: 16px;
+      background: var(--yt-spec-badge-chip-background, #e5e5e5);
+      color: var(--yt-spec-text-primary, #0f0f0f);
+      font: 500 12px/1.2 Roboto, Arial, sans-serif;
+      cursor: pointer;
+    }
+    .yt-shorts-speed-preset[aria-pressed="true"] {
+      background: var(--yt-spec-text-primary, #0f0f0f);
+      color: var(--yt-spec-base-background, #fff);
+    }
+    .yt-shorts-speed-preset:focus-visible {
+      outline: 2px solid var(--yt-spec-text-primary, #0f0f0f);
+      outline-offset: 1px;
     }
   `;
   document.head.append(style);
@@ -132,12 +168,12 @@
     scheduleRefresh();
   }
 
-  function makeOption(rate, modern) {
+  function makeOption(rate, modern, buttonClass = 'ytp-button ytp-variable-speed-panel-button') {
     const item = document.createElement(modern ? 'button' : 'div');
     item.dataset.ytSpeedRate = rate;
     if (modern) {
       item.type = 'button';
-      item.className = 'ytp-button ytp-variable-speed-panel-button';
+      item.className = buttonClass;
       item.textContent = formatChipRate(rate);
     } else {
       item.className = 'ytp-menuitem';
@@ -163,7 +199,7 @@
     return item;
   }
 
-  function renderPresets(container, modern) {
+  function renderPresets(container, modern, buttonClass) {
     const children = Array.from(container.children);
     const previous = children.filter((item) => item.matches(presetSelector));
     if (previous.map((item) => item.dataset.ytSpeedRate).join() === rates.join()) return;
@@ -172,7 +208,7 @@
       item.matches(radioSelector) && !item.matches(presetSelector)
     ));
     previous.forEach((item) => item.remove());
-    rates.forEach((rate) => container.insertBefore(makeOption(rate, modern), firstNativeRate || null));
+    rates.forEach((rate) => container.insertBefore(makeOption(rate, modern, buttonClass), firstNativeRate || null));
   }
 
   function fitChips(chips) {
@@ -222,7 +258,8 @@
     popup.querySelectorAll(sliderSelector).forEach((slider) => syncSlider(slider, rate));
 
     const wording = `${formatChipRate(rate)}×`;
-    for (const display of popup.querySelectorAll('.ytp-variable-speed-panel-display > span, .ytp-speedslider-text')) {
+    for (const display of popup.querySelectorAll('.ytp-variable-speed-panel-display > span, .ytp-speedslider-text, ' +
+      '.ytwVariableSpeedControllerViewModelPlaybackSpeedDisplay')) {
       if (display.textContent !== wording) display.textContent = wording;
     }
 
@@ -268,6 +305,25 @@
     });
   }
 
+  function syncSelectedPresets(popup, rate) {
+    for (const item of popup.querySelectorAll(presetSelector)) {
+      const selected = Number(item.dataset.ytSpeedRate) === rate;
+      const attribute = item.tagName === 'BUTTON' ? 'aria-pressed' : 'aria-checked';
+      item.setAttribute(attribute, String(selected));
+    }
+  }
+
+  function refreshShortsMenu() {
+    if (!shortsPopups || !video) return;
+    const rate = video.playbackRate;
+    for (const panel of shortsPopups.querySelectorAll(shortsPanelSelector)) {
+      const presets = panel.querySelector(shortsChipsSelector);
+      if (presets) renderPresets(presets, true, 'yt-shorts-speed-preset');
+      syncRateControls(panel, rate);
+      syncSelectedPresets(panel, rate);
+    }
+  }
+
   function refreshMenus() {
     if (!player) return;
     const rate = video?.playbackRate;
@@ -299,11 +355,7 @@
 
       syncRateControls(popup, rate);
       syncSettingsSpeed(popup, rate);
-      for (const item of popup.querySelectorAll(presetSelector)) {
-        const selected = Number(item.dataset.ytSpeedRate) === rate;
-        const attribute = item.tagName === 'BUTTON' ? 'aria-pressed' : 'aria-checked';
-        item.setAttribute(attribute, String(selected));
-      }
+      syncSelectedPresets(popup, rate);
     }
   }
 
@@ -313,6 +365,7 @@
       frame = 0;
       restoreRate();
       refreshMenus();
+      refreshShortsMenu();
     });
   }
 
@@ -324,6 +377,8 @@
       scheduleRefresh();
     }
   });
+  // The Shorts speed panel is mounted in YouTube's page-level popup container.
+  const shortsMenuObserver = new MutationObserver(scheduleRefresh);
   const playerObserver = new MutationObserver(() => {
     const ad = inAd();
     if (wasAd && !ad) {
@@ -335,10 +390,16 @@
   });
 
   function bindPlayer() {
-    const currentId = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
-    const currentPlayer = currentId ? document.getElementById('movie_player') : null;
-    if (videoId !== currentId) {
+    const shortsId = /^\/shorts\/([^/]+)/.exec(location.pathname)?.[1];
+    const currentId = shortsId || (location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null);
+    const currentShorts = Boolean(shortsId);
+    const currentPlayer = currentShorts
+      ? document.querySelector('ytd-shorts ytd-reel-video-renderer[is-active] .html5-video-player') ||
+        document.querySelector('ytd-shorts #shorts-player.html5-video-player')
+      : currentId ? document.getElementById('movie_player') : null;
+    if (videoId !== currentId || isShorts !== currentShorts) {
       videoId = currentId;
+      isShorts = currentShorts;
       needsRestore = true;
       clearTimeout(captionTimer);
       captionTimer = undefined;
@@ -355,6 +416,12 @@
       if (player) {
         playerObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
       }
+    }
+    const currentShortsPopups = currentShorts && currentPlayer ? document.querySelector('ytd-popup-container') : null;
+    if (shortsPopups !== currentShortsPopups) {
+      shortsMenuObserver.disconnect();
+      shortsPopups = currentShortsPopups;
+      if (shortsPopups) shortsMenuObserver.observe(shortsPopups, { childList: true, characterData: true, subtree: true });
     }
     const currentVideo = player?.querySelector('video.html5-main-video');
     if (video !== currentVideo) {
@@ -481,7 +548,7 @@
     const checkingId = videoId;
     bindPlayer();
     if (checkingId !== videoId) return startCaptions();
-    if (!videoId || captionsSelected) return;
+    if (isShorts || !videoId || captionsSelected) return;
     if (inAd()) {
       captionTimer = setTimeout(checkCaptions, 1500);
       return;
@@ -495,14 +562,16 @@
   }
 
   function startCaptions() {
-    if (!videoId || captionsSelected || captionTimer !== undefined) return;
+    if (isShorts || !videoId || captionsSelected || captionTimer !== undefined) return;
     attemptsLeft = 40;
     captionTimer = setTimeout(checkCaptions, 0);
   }
 
   function speedPopupFor(target) {
     const popup = target.closest?.(popupSelector);
-    return popup && player?.contains(popup) ? popup : null;
+    if (popup && player?.contains(popup)) return popup;
+    const shortsPanel = target.closest?.(shortsPanelSelector);
+    return shortsPanel && shortsPopups?.contains(shortsPanel) ? shortsPanel : null;
   }
 
   function handleSlider(event) {
@@ -516,7 +585,7 @@
   }
 
   document.addEventListener('click', (event) => {
-    if (event.target.closest?.('.ytp-settings-button')) {
+    if (event.target.closest?.('.ytp-settings-button, ytd-shorts ytd-shorts-player-controls #menu-button')) {
       bindPlayer();
       scheduleRefresh();
     }
